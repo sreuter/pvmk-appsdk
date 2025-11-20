@@ -26,7 +26,7 @@ for CFILE in ${CSRC}
 do	
 	CFILENAME=$(basename ${CFILE})
 	echo ${CFILENAME}
-	OBJFILE=./$(readlink -f ${CFILE}).o
+	OBJFILE=./$(bash ../../src/realpath.sh ${CFILE}).o
 	if [ ! -f ${OBJFILE} ]
 	then
 		mkdir -p $(dirname ${OBJFILE})

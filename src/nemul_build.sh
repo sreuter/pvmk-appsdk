@@ -13,7 +13,7 @@ cd obj
 cp -r ../src/nemul ./nemul
 cd nemul
 
-OUTDIR=$(readlink -f ../../out)
+OUTDIR=$(bash $(dirname $0)/realpath.sh ../../out)
 PLATDIR=${OUTDIR}/bin/$(uname -o)/$(uname -m)
 mkdir -p ${PLATDIR}
 

@@ -11,6 +11,12 @@ cd "${0%/*}"
 mkdir -p out
 mkdir -p obj
 
+# On macOS, export Homebrew paths for builds that need them (GCC, binutils, etc.)
+if [ "$(uname -s)" = "Darwin" ]; then
+    export CPPFLAGS="-I/opt/homebrew/include"
+    export LDFLAGS="-L/opt/homebrew/lib"
+fi
+
 #Wrapper scripts to provide "pvmk-x" utilities calling "pvmk-x.SomeOSName"
 ./src/wrappers_build.sh
 
@@ -34,6 +40,7 @@ mkdir -p obj
 
 #Other libraries for PVMK target
 ./src/zlib_build.sh
+./src/sdl2_build.sh
 ./src/sdl3_build.sh
 
 #Development miscellany

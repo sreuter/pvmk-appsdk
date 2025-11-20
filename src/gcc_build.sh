@@ -10,7 +10,7 @@ mkdir -p obj
 cd obj
 tar -xf ../src/gcc-15.1.0.tar.xz
 
-mkdir gcc-build
+mkdir -p gcc-build
 cd gcc-build
 
 #Dumb patch - gcc for some reason tries to link the PIC version of libiberty, no idea why
@@ -29,12 +29,22 @@ patch ../gcc-15.1.0/c++tools/Makefile.in <<EOF
 < endif
 EOF
 
+# On macOS, patch zlib's zutil.h to not redefine fdopen
+if [ "$(uname -s)" = "Darwin" ]; then
+    # Delete all lines that define fdopen as a macro (to avoid conflicts with macOS system headers)
+    sed -i '' '/^#.*define fdopen/d' ../gcc-15.1.0/zlib/zutil.h
+fi
 
-OUTDIR=$(readlink -f ../../out)
+OUTDIR=$(bash ../../src/realpath.sh ../../out)
 PLATDIR=${OUTDIR}/bin/$(uname -o)/$(uname -m)
 mkdir -p ${PLATDIR}
 
-../gcc-15.1.0/configure MAKEINFO="true" LDFLAGS="--static" --prefix=${OUTDIR} --target=armv5te-pvmk-eabi --with-native-system-header-dir=${OUTDIR}/armv5te-pvmk-eabi/include --disable-shared --disable-multiarch --disable-multilib --with-endian=little --disable-threads --disable-tls --with-cpu=arm926ej-s --with-mode=arm --disable-libssp --disable-nls --program-prefix=pvmk- --bindir=${PLATDIR} --libdir=${PLATDIR} --libexecdir=${PLATDIR} --enable-languages=c,c++ --disable-hosted-libstdcxx --without-headers --disable-host-shared --infodir=${OUTDIR}/trash --mandir=${OUTDIR}/trash --docdir=${OUTDIR}/trash --enable-host-static --enable-static --disable-shared --disable-lto --disable-host-pie 
+# On macOS, static linking is not supported and need to specify Homebrew library paths
+if [ "$(uname -s)" = "Darwin" ]; then
+    ../gcc-15.1.0/configure MAKEINFO="true" CPPFLAGS="-I/opt/homebrew/include" LDFLAGS="-L/opt/homebrew/lib" --prefix=${OUTDIR} --target=armv5te-pvmk-eabi --with-native-system-header-dir=${OUTDIR}/armv5te-pvmk-eabi/include --disable-shared --disable-multiarch --disable-multilib --with-endian=little --disable-threads --disable-tls --with-cpu=arm926ej-s --with-mode=arm --disable-libssp --disable-nls --program-prefix=pvmk- --bindir=${PLATDIR} --libdir=${PLATDIR} --libexecdir=${PLATDIR} --enable-languages=c,c++ --disable-hosted-libstdcxx --without-headers --infodir=${OUTDIR}/trash --mandir=${OUTDIR}/trash --docdir=${OUTDIR}/trash --disable-lto
+else
+    ../gcc-15.1.0/configure MAKEINFO="true" LDFLAGS="--static" --prefix=${OUTDIR} --target=armv5te-pvmk-eabi --with-native-system-header-dir=${OUTDIR}/armv5te-pvmk-eabi/include --disable-shared --disable-multiarch --disable-multilib --with-endian=little --disable-threads --disable-tls --with-cpu=arm926ej-s --with-mode=arm --disable-libssp --disable-nls --program-prefix=pvmk- --bindir=${PLATDIR} --libdir=${PLATDIR} --libexecdir=${PLATDIR} --enable-languages=c,c++ --disable-hosted-libstdcxx --without-headers --disable-host-shared --infodir=${OUTDIR}/trash --mandir=${OUTDIR}/trash --docdir=${OUTDIR}/trash --enable-host-static --enable-static --disable-shared --disable-lto --disable-host-pie
+fi 
 
 mkdir -p  ${OUTDIR}/armv5te-pvmk-eabi/include
 
@@ -44,12 +54,20 @@ then
         MAKE=make
 fi
 
+# On macOS, export flags for the build process
+if [ "$(uname -s)" = "Darwin" ]; then
+    export CPPFLAGS="-I/opt/homebrew/include"
+    export LDFLAGS="-L/opt/homebrew/lib"
+fi
+
 ${MAKE}
 ${MAKE} install
 
 mv ../../out/armv5te-pvmk-eabi/bin/* ../../out/bin/$(uname -o)/$(uname -m)/
 
 pushd ../../out/bin/$(uname -o)/$(uname -m)/gcc/armv5te-pvmk-eabi/15.1.0
+# Remove include-gcc if it exists from a previous build, then rename include
+rm -rf include-gcc
 mv include include-gcc
 popd
 

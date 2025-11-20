@@ -5,9 +5,9 @@
 set -e
 set -x
 
-mkdir obj/xorriso-build
+mkdir -p obj/xorriso-build
 pushd obj/xorriso-build
-THISDIR=$(readlink -f .)
+THISDIR=$(bash ../../src/realpath.sh .)
 ../../out/bin/pvmk-make -C../../src/xorriso-1.5.6/ BINDIR=${THISDIR}/bin OBJDIR=${THISDIR}/obj
 rm -f ../../out/bin/pvmk-xorriso
 mkdir -p ../../out/bin/$(uname -o)/$(uname -m)

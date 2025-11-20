@@ -4,7 +4,12 @@
 #Bryan E. Topp <betopp@betopp.com> 2025
 
 echo Putting the SDK at the end of the PATH...
-export PATH=$PATH:$(readlink -f $(dirname $0))/bin
+if [ "$(uname -s)" = "Darwin" ]; then
+    # macOS doesn't have readlink -f
+    export PATH=$PATH:$(python3 -c "import os,sys; print(os.path.realpath(sys.argv[1]))" $(dirname $0))/bin
+else
+    export PATH=$PATH:$(readlink -f $(dirname $0))/bin
+fi
 echo
 
 echo SDK built from Git version:

@@ -5,9 +5,16 @@
 
 set -e
 
+# On macOS, add GCC binaries to PATH so pvmk-gcc can be found
+if [ "$(uname -s)" = "Darwin" ]; then
+    OUTDIR_ABS=$(bash src/realpath.sh out)
+    PLATDIR=${OUTDIR_ABS}/bin/$(uname -o)/$(uname -m)
+    export PATH="${PLATDIR}:${PATH}"
+fi
+
 CFLAGS="-nostdinc -nostdlib -std=c99 -Wall -Werror -Wextra -pedantic -fno-short-enums -fsigned-char -Isrc/pvmkoslib -Iout/armv5te-pvmk-eabi/include -Isrc/libsc -O1 -g"
-CC="arm-none-eabi-gcc"
-AR="arm-none-eabi-ar"
+CC="pvmk-gcc"
+AR="pvmk-ar"
 
 OUTDIR="out/armv5te-pvmk-eabi"
 

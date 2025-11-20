@@ -49,7 +49,7 @@ for CFILE in ${CSRC}
 do	
 	CFILENAME=$(basename ${CFILE})
 	echo ${CFILE}
-	OBJFILE=./$(readlink -f ${CFILE}).o
+	OBJFILE=./$(bash ../../src/realpath.sh ${CFILE}).o
 	if [ ! -f ${OBJFILE} ]
 	then
 		mkdir -p $(dirname ${OBJFILE})
@@ -63,7 +63,7 @@ for CXXFILE in ${CXXSRC}
 do
 	CXXFILENAME=$(basename ${CXXFILE})
 	echo ${CXXFILE}
-	OBJFILE=./$(readlink -f ${CXXFILE}).o
+	OBJFILE=./$(bash ../../src/realpath.sh ${CXXFILE}).o
 	if [ ! -f ${OBJFILE} ]
 	then
 		mkdir -p $(dirname ${OBJFILE})

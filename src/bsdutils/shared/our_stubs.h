@@ -33,14 +33,14 @@
 #define our_warnx our_warn
 
 
-#if !(defined(_UID_T_DECLARED) || defined(__uid_t_defined))
+#if !(defined(_UID_T_DECLARED) || defined(__uid_t_defined) || defined(__APPLE__))
 	typedef int uid_t;
 	#define __uid_t_defined //linux style
 	#define _UID_T_DECLARED //bsd style
 	#define NO_USERS 1
 #endif
 
-#if !(defined(_GID_T_DECLARED) || defined(__gid_t_defined))
+#if !(defined(_GID_T_DECLARED) || defined(__gid_t_defined) || defined(__APPLE__))
 	typedef int gid_t;
 	#define __gid_t_defined //linux style
 	#define _GID_T_DECLARED //bsd style
@@ -94,8 +94,11 @@ int our_fsync(int fd);
 #define TIMESPEC_TO_TIMEVAL our_timespec_to_timeval
 #endif
 
+// Don't redefine types that already exist on macOS
+#if !defined(__APPLE__)
 typedef uint64_t u_long;
 typedef uint64_t nlink_t;
+#endif
 
 #ifndef EX_USAGE
 #define EX_USAGE 1

@@ -49,7 +49,12 @@ OUTDIR=../../out
 PLATDIR=${OUTDIR}/bin/$(uname -o)/$(uname -m)
 mkdir -p ${PLATDIR}
 
-${CC} ${CFLAGS} ${SHARED} ${SRCDIR}/*.c       -o ${PLATDIR}/pvmk-sdkversion       -static ${LIBS}
+# On macOS, static linking is not supported, so omit -static flag
+if [ "$(uname -s)" = "Darwin" ]; then
+    ${CC} ${CFLAGS} ${SHARED} ${SRCDIR}/*.c -o ${PLATDIR}/pvmk-sdkversion ${LIBS}
+else
+    ${CC} ${CFLAGS} ${SHARED} ${SRCDIR}/*.c -o ${PLATDIR}/pvmk-sdkversion -static ${LIBS}
+fi
 
 
 popd

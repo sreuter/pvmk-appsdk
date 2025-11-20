@@ -9,11 +9,11 @@
 
 //Nasty hack for MSW which doesn't define uid_t or gid_t
 #include <sys/types.h>
-#if !defined(_UID_T_DECLARED) && !defined(__uid_t_defined)
+#if !defined(_UID_T_DECLARED) && !defined(__uid_t_defined) && !defined(__APPLE__)
 typedef int uid_t;
 #define _UID_T_DECLARED int
 #endif
-#if !defined(_GID_T_DECLARED) && !defined(__gid_t_defined)
+#if !defined(_GID_T_DECLARED) && !defined(__gid_t_defined) && !defined(__APPLE__)
 typedef int gid_t;
 #define _GID_T_DECLARED int
 #endif

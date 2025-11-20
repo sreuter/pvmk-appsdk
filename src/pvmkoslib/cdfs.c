@@ -337,7 +337,7 @@ static int _cdfs_translate_dirent_uncached(uint64_t byteoff, uint64_t maxlen, st
 	//See if the directory entry encodes Rock Ridge info.
 	//Search for the SUSP tags that we care about in the System Use area.
 	enum susp_tag_e { SUSP_RR, SUSP_NM, SUSP_PX, SUSP_MAX };
-	static const char susp_tag[SUSP_MAX][2] =
+	static const char susp_tag[SUSP_MAX][3] =
 	{
 		[SUSP_RR] = "RR", //Rock Ridge tag
 		[SUSP_NM] = "NM", //Filename

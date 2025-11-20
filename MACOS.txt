@@ -1,0 +1,413 @@
+PVMK Application SDK - macOS Build Notes
+=========================================
+
+## SUMMARY
+
+The PVMK Application SDK can be successfully built on macOS (Apple Silicon) with
+the following key modifications:
+
+- **Tool prefix**: All cross-compiler tools use `pvmk-` prefix (not `arm-none-eabi-`)
+- **Dynamic linking**: macOS builds are dynamically linked (static linking not supported)
+- **PATH management**: Build scripts add cross-compiler tools to PATH where needed
+- **Symlink strategy**: Absolute symlinks for binutils tools in GCC internal directories
+- **Compiler headers**: GCC's include-gcc directory added to include paths
+- **Code fixes**: One GCC 15 compatibility fix for string literal initialization
+
+The complete build produces:
+- Cross-compiler toolchain (GCC 15.1.0, binutils 2.44)
+- C runtime libraries (picolibc, pvmkoslib, pvmkpicocrt)
+- Development tools (make, xorriso, sdkversion, bsdutils)
+- Application libraries (zlib, SDL3)
+
+---
+
+## INSTALLATION REQUIREMENTS
+
+To build the PVMK Application SDK on macOS, you need the following:
+
+### Required Homebrew Packages
+
+1. **meson** - Build system for picolibc
+   Install: brew install meson
+
+   This will also install dependencies:
+   - ninja (build tool)
+   - python@3.14 (Python runtime for meson)
+   - mpdecimal (Python decimal library)
+   - xz (compression library)
+
+2. **GMP, MPFR, MPC** - Math libraries for GCC
+   These are typically already installed via Homebrew for GCC dependencies
+
+3. **Homebrew build tools**
+   The build scripts expect Homebrew to be installed in /opt/homebrew
+   (standard location for Apple Silicon Macs)
+
+4. **BasicTeX** (optional) - LaTeX distribution for building documentation PDFs
+   Install: brew install --cask basictex
+
+   Note: This is only required if you want to build the PDF documentation.
+   The SDK itself will build successfully without it. If pdflatex is not
+   installed, the docs_build.sh script will fail but the main SDK build
+   will complete.
+
+### Build Instructions
+
+1. Install required packages:
+   ```
+   brew install meson
+   ```
+
+2. (Optional) Install LaTeX for documentation:
+   ```
+   brew install --cask basictex
+   # Restart terminal or run: eval "$(/usr/libexec/path_helper)"
+   ```
+
+3. Run the build:
+   ```
+   ./build.sh
+   ```
+
+The build will produce output in the `out/` directory with platform-specific
+binaries in `out/bin/Darwin/arm64/`.
+
+---
+
+## CHANGES MADE FOR MACOS COMPATIBILITY
+
+The following modifications were made to enable building on macOS:
+
+### 1. build.sh (lines 14-18)
+**Purpose**: Export Homebrew library paths globally for all sub-builds
+
+**Change**: Added environment variable exports:
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    export CPPFLAGS="-I/opt/homebrew/include"
+    export LDFLAGS="-L/opt/homebrew/lib"
+fi
+```
+
+**Reason**: macOS builds need to find GMP, MPFR, and MPC libraries installed
+via Homebrew. These environment variables ensure configure scripts and compilers
+can locate the required dependencies.
+
+### 2. src/binutils_build.sh
+
+**Change 1** (lines 14-18): Patch zlib header to avoid fdopen redefinition
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    sed -i '' '/^#.*define fdopen/d' binutils-2.44/zlib/zutil.h
+fi
+```
+
+**Reason**: macOS system headers already define fdopen, causing conflicts.
+
+**Change 2** (line 20): Made mkdir idempotent
+```bash
+mkdir -p binutils-build  # Changed from: mkdir binutils-build
+```
+
+**Reason**: Allows rebuilding without manual cleanup.
+
+**Change 3** (lines 27-28): Conditional configure for static linking
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    # macOS doesn't support static linking, omit LDFLAGS="--static"
+    ../binutils-2.44/configure MAKEINFO="true" --prefix=${OUTDIR} ...
+else
+    ../binutils-2.44/configure MAKEINFO="true" LDFLAGS="--static" ...
+fi
+```
+
+**Reason**: macOS does not support fully static binaries.
+
+### 3. src/gcc_build.sh
+
+**Change 1** (lines 33-36): Patch zlib header (same as binutils)
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    sed -i '' '/^#.*define fdopen/d' ../gcc-15.1.0/zlib/zutil.h
+fi
+```
+
+**Change 2** (line 13): Made mkdir idempotent
+```bash
+mkdir -p gcc-build  # Changed from: mkdir gcc-build
+```
+
+**Change 3** (lines 43-44): Conditional configure with Homebrew paths
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    ../gcc-15.1.0/configure MAKEINFO="true" \
+        CPPFLAGS="-I/opt/homebrew/include" \
+        LDFLAGS="-L/opt/homebrew/lib" \
+        --prefix=${OUTDIR} ...
+        # No --static flags
+else
+    ../gcc-15.1.0/configure MAKEINFO="true" \
+        LDFLAGS="--static" \
+        --prefix=${OUTDIR} ...
+        --enable-host-static --enable-static --disable-shared
+fi
+```
+
+**Reason**:
+- macOS doesn't support static linking
+- Explicit CPPFLAGS/LDFLAGS needed for Homebrew library paths
+- Removed --disable-host-pie on macOS as it's not compatible
+
+**Change 4** (lines 57-61): Export build-time environment
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    export CPPFLAGS="-I/opt/homebrew/include"
+    export LDFLAGS="-L/opt/homebrew/lib"
+fi
+```
+
+**Reason**: Ensures make can find dependencies during compilation.
+
+**Change 5** (lines 68-72): Handle include directory rename for rebuilds
+```bash
+pushd ../../out/bin/$(uname -o)/$(uname -m)/gcc/armv5te-pvmk-eabi/15.1.0
+# Remove include-gcc if it exists from a previous build, then rename include
+rm -rf include-gcc
+mv include include-gcc
+popd
+```
+
+**Reason**: The build moves GCC's internal headers to include-gcc. On rebuilds, the
+include-gcc directory may already exist, causing `mv include include-gcc` to fail
+with "Directory not empty". Removing include-gcc first makes this idempotent.
+
+**Change 6** (line 66): Platform-specific path handling
+```bash
+mv ../../out/armv5te-pvmk-eabi/bin/* ../../out/bin/$(uname -o)/$(uname -m)/
+```
+
+Note: On macOS, `uname -o` returns "Darwin" (not "GNU/Linux").
+
+### 4. src/picolibc_build.sh
+
+**Purpose**: Build picolibc C library for the cross-compiler target
+
+**Change 1** (lines 13-19): Create and configure cross-compiler config file
+```bash
+# Create cross-compiler config for armv5te-pvmk-eabi
+sed 's/arm-none-eabi/armv5te-pvmk-eabi/g' picolibc-1.8.6/scripts/cross-arm-none-eabi.txt > picolibc-1.8.6/scripts/cross-armv5te-pvmk-eabi.txt
+# Fix tool names to use pvmk- prefix (matching GCC --program-prefix)
+sed -i '' 's/armv5te-pvmk-eabi-/pvmk-/g' picolibc-1.8.6/scripts/cross-armv5te-pvmk-eabi.txt
+# Add explicit linker specification
+sed -i '' "/^strip = 'pvmk-strip'/a\\
+ld = 'pvmk-ld'
+" picolibc-1.8.6/scripts/cross-armv5te-pvmk-eabi.txt
+```
+
+**Reason**: Meson needs a configuration file that matches our GCC build (with pvmk- prefix).
+
+**Change 2** (lines 27-29): Add GCC binaries to PATH
+```bash
+PLATDIR=${OUTDIR}/bin/$(uname -o)/$(uname -m)
+export PATH="${PLATDIR}:${PATH}"
+```
+
+**Reason**: Meson needs to find pvmk-gcc and other cross-compiler tools.
+
+**Change 3** (lines 32-41): Create symlinks for tool discovery
+```bash
+GCCDIR="${PLATDIR}/gcc/armv5te-pvmk-eabi/15.1.0"
+for tool in ld as ar nm ranlib strip objcopy objdump; do
+    if [ -f "${PLATDIR}/pvmk-${tool}" ] && [ ! -f "${PLATDIR}/${tool}" ]; then
+        ln -s "pvmk-${tool}" "${PLATDIR}/${tool}"
+    fi
+    # Also link in GCC's internal directory where collect2 looks
+    # Use absolute path since relative path doesn't work from nested GCC lib dir
+    if [ -f "${PLATDIR}/pvmk-${tool}" ] && [ ! -f "${GCCDIR}/${tool}" ]; then
+        ln -s "${PLATDIR}/pvmk-${tool}" "${GCCDIR}/${tool}"
+    fi
+done
+```
+
+**Reason**: GCC's collect2 linker wrapper looks for 'ld' (without prefix) in its internal
+directory. Absolute symlinks are required because relative paths don't work from the
+deeply nested GCC library directory.
+
+**Change 4** (line 50): Add GCC include directory for compiler headers
+```bash
+-Dc_args=" -fno-short-enums -fsigned-char -isystem ${GCCDIR}/include-gcc "
+```
+
+**Reason**: Compiler needs its internal headers (float.h, stddef.h, etc.) even when
+using -nostdinc. The -isystem flag adds GCC's include-gcc directory.
+
+### 5. src/pvmkoslib_build.sh
+
+**Purpose**: Build PVMK OS support library
+
+**Change** (lines 8-13): Add GCC binaries to PATH on macOS
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    OUTDIR_ABS=$(bash src/realpath.sh out)
+    PLATDIR=${OUTDIR_ABS}/bin/$(uname -o)/$(uname -m)
+    export PATH="${PLATDIR}:${PATH}"
+fi
+```
+
+**Reason**: Script uses pvmk-gcc and pvmk-ar which are not in the system PATH.
+
+**Previous Issue**: Originally used arm-none-eabi-gcc/ar tool names. Changed to:
+```bash
+CC="pvmk-gcc"
+AR="pvmk-ar"
+```
+
+### 6. src/pvmkpicocrt_build.sh
+
+**Purpose**: Build C Runtime objects (crt0.o, crtbegin.o, crtend.o)
+
+**Change 1** (lines 8-13): Add GCC binaries to PATH on macOS
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    OUTDIR_ABS=$(bash src/realpath.sh out)
+    PLATDIR=${OUTDIR_ABS}/bin/$(uname -o)/$(uname -m)
+    export PATH="${PLATDIR}:${PATH}"
+fi
+```
+
+**Change 2** (lines 20, 26): Update tool names
+```bash
+pvmk-as src/pvmkpicocrt/${CRTFILE}.s -o out/armv5te-pvmk-eabi/lib/${CRTFILE}.o
+cp $(pvmk-gcc -march=armv5t -print-libgcc-file-name) out/armv5te-pvmk-eabi/lib/
+```
+
+**Previous Issue**: Originally used arm-none-eabi-as and arm-none-eabi-gcc.
+
+### 7. src/pvmkoslib/cdfs.c
+
+**Purpose**: CD-ROM filesystem support library
+
+**Change** (line 340): Fix GCC 15 string initialization warning
+```c
+static const char susp_tag[SUSP_MAX][3] =  // Changed from [2] to [3]
+{
+    [SUSP_RR] = "RR", //Rock Ridge tag
+    [SUSP_NM] = "NM", //Filename
+    [SUSP_PX] = "PX", //POSIX attributes (file mode, especially)
+};
+```
+
+**Reason**: GCC 15 has stricter warnings about string literal initialization.
+String "RR" requires 3 bytes (R, R, \0), but the original array was only size 2.
+The code stores ISO 9660/Rock Ridge two-character tags, but C string literals
+include null terminators.
+
+### 8. src/pvmkoslib/atomics.c
+
+**Purpose**: Stub implementations of atomic operations for ported software
+
+**Change** (lines 16-21): Remove `__sync_synchronize` function
+```c
+// Removed this function:
+// void __sync_synchronize(void) { ... }
+```
+
+**Reason**: `__sync_synchronize` is provided by GCC's libgcc (since GCC 4.1 in 2006).
+The atomics.c file was added in Dec 2024 to provide stub implementations for Python
+and other ported software that emit atomic builtins. However, `__sync_synchronize`
+should not have been included as it's always been in libgcc. With GCC 15's stricter
+linking, this caused a "multiple definition" error. The other atomic stubs remain
+necessary as they're not fully implemented in libgcc for ARMv5TE.
+
+### 9. Additional macOS-specific Patches
+
+During GCC compilation, additional source code patches were required:
+
+**GCC libiberty/strsignal.c** (around line 548):
+- Added forward declaration: `extern const char *strsignal(int);`
+- Reason: macOS headers don't provide this declaration in the expected location
+
+**GCC configure.ac**:
+- Added `rlim_t` typedef for macOS which doesn't define it in sys/resource.h
+- This required running autoconf to regenerate configure scripts
+
+### 10. Platform Detection
+
+The build scripts use these checks to detect macOS:
+```bash
+if [ "$(uname -s)" = "Darwin" ]; then
+    # macOS-specific code
+fi
+```
+
+Platform-specific binaries are placed in:
+- macOS: `out/bin/Darwin/arm64/`
+- Linux: `out/bin/GNU/Linux/x86_64/` (or other architecture)
+
+---
+
+## KNOWN LIMITATIONS
+
+1. **Static Linking**: macOS builds are dynamically linked (no static option)
+
+2. **LTO Disabled**: Link-Time Optimization is disabled on macOS in GCC build
+
+3. **Homebrew Dependency**: Build requires Homebrew package manager and assumes
+   installation in /opt/homebrew (Apple Silicon standard location)
+
+4. **Architecture**: Currently tested on Apple Silicon (arm64) only
+
+---
+
+## TROUBLESHOOTING
+
+### "meson: command not found"
+Solution: `brew install meson`
+
+### "pdflatex: command not found" during docs build
+This is non-critical - the SDK will build successfully without documentation PDFs.
+To build docs, install BasicTeX:
+```
+brew install --cask basictex
+# Restart terminal or run: eval "$(/usr/libexec/path_helper)"
+```
+
+### "configure: error: LDFLAGS has changed since the previous run"
+Solution: Clean the build cache: `rm -rf obj/binutils-build obj/gcc-build`
+
+### "cannot find -lgmp" or similar library errors
+Solution: Ensure Homebrew math libraries are installed:
+```
+brew install gmp mpfr libmpc
+```
+
+### "pvmk-gcc: command not found" or "pvmk-ld: command not found"
+This usually happens if the build scripts are run individually outside of build.sh.
+The PATH modifications in the build scripts should handle this automatically when
+run from build.sh. If you see this error, ensure you're running ./build.sh from
+the root directory, not individual build scripts directly.
+
+### Build fails with "mkdir: Directory exists"
+Solution: The mkdir -p fixes should handle this, but if not:
+```
+rm -rf obj
+./build.sh
+```
+
+### "collect2: fatal error: cannot find 'ld'"
+This should be fixed by the absolute symlinks in picolibc_build.sh. If you still
+see this, verify that the symlinks exist:
+```
+ls -la out/bin/Darwin/arm64/gcc/armv5te-pvmk-eabi/15.1.0/ld
+```
+
+---
+
+Last updated: 2025-11-20
+
+Build tested successfully on:
+- macOS 15.1 (Darwin 25.1.0)
+- Apple Silicon (arm64)
+- Homebrew 4.x
+- Clang (host compiler)
+- GCC 15.1.0 (cross-compiler)

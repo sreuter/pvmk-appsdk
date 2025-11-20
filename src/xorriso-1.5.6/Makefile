@@ -10,20 +10,43 @@ BINDIR?=bin
 CC=gcc
 
 #Tool flags
-CFLAGS+=-std=c99 -Wall -Werror -Wextra -D_DEFAULT_SOURCE -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 
+CFLAGS+=-std=c99 -Wall -Wextra -D_DEFAULT_SOURCE -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64
+# On macOS, allow warnings instead of treating them as errors
+ifneq ($(UNAME_S),Darwin)
+	CFLAGS+=-Werror
+endif
 CFLAGS+=-g -O0
 CFLAGS+=-I$(SRCDIR)
 CFLAGS+=-DHAVE_CONFIG_H=1
-CFLAGS+=-static
 
-HASICONV=$(shell ldd `which iconv` | grep iconv)
-LIBS+=$(if $(HASICONV), -liconv, )
-LINKFLAGS+=-static
+# On macOS, static linking is not supported
+UNAME_S := $(shell uname -s)
+ifneq ($(UNAME_S),Darwin)
+	CFLAGS+=-static
+	LINKFLAGS+=-static
+endif
+
+# On macOS, always link with iconv
+ifeq ($(UNAME_S),Darwin)
+	LIBS+=-liconv
+else
+	HASICONV=$(shell ldd `which iconv` 2>/dev/null | grep iconv)
+	LIBS+=$(if $(HASICONV), -liconv, )
+endif
 
 #Ugh just build, I don't know why they do these things
 CFLAGS+=-Wno-unused-parameter
-CFLAGS+=-Wno-stringop-overflow
-CFLAGS+=-Wno-format-overflow
+CFLAGS+=-Wno-unused-but-set-variable
+CFLAGS+=-Wno-uninitialized
+CFLAGS+=-Wno-string-concatenation
+CFLAGS+=-Wno-deprecated-non-prototype
+CFLAGS+=-Wno-missing-field-initializers
+CFLAGS+=-Wno-address-of-packed-member
+# These warning options don't exist on macOS clang
+ifneq ($(UNAME_S),Darwin)
+	CFLAGS+=-Wno-stringop-overflow
+	CFLAGS+=-Wno-format-overflow
+endif
 CFLAGS+=-Wno-pointer-arith
 
 #Name of executable we're building

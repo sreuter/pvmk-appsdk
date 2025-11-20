@@ -13,12 +13,9 @@
 #define I4 unsigned int
 #define I8 unsigned long long
 
-void __sync_synchronize(void)
-{
-	//Do nothing
-	//This is supposed to make sure all prior memory writes are visible to all cores
-	//But we're single-core and single-threaded
-}
+// NOTE: __sync_synchronize is provided by GCC's libgcc, so we don't define it here.
+// The other atomic functions below are stubs needed for ported software (like Python)
+// that emits atomic builtins which aren't fully implemented in libgcc for ARMv5TE.
 
 I1 __atomic_exchange_1(volatile void *mem, I1 val, int model)
 {

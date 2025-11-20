@@ -19,7 +19,7 @@ mkdir -p pfx
 
 
 cd wxWidgets-3.2.8
-./configure CXXFLAGS=" -std=c++20 " --prefix=$(readlink -f ../pfx)  --disable-plugins --disable-tests --enable-universal --disable-shared --disable-unicode --disable-intl --disable-webview  --without-libjpeg --without-libpng --without-regex --without-zlib --without-expat --without-libtiff --disable-compat30 --without-gtk --disable-svg --without-themes --without-opengl --disable-stc --disable-sockets --disable-webrequest --disable-secretstore --without-cairo --with-x11
+./configure CXXFLAGS=" -std=c++20 " --prefix=$(bash $(dirname $0)/realpath.sh ../pfx)  --disable-plugins --disable-tests --enable-universal --disable-shared --disable-unicode --disable-intl --disable-webview  --without-libjpeg --without-libpng --without-regex --without-zlib --without-expat --without-libtiff --disable-compat30 --without-gtk --disable-svg --without-themes --without-opengl --disable-stc --disable-sockets --disable-webrequest --disable-secretstore --without-cairo --with-x11
 
 MAKE=gmake
 if [ "$(which ${MAKE})" == "" ]

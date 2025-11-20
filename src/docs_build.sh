@@ -7,7 +7,7 @@ set -e
 
 mkdir -p out/docs
 TMPDIR=$(mktemp -d)
-OUTDIR=$(readlink -f out/docs)
+OUTDIR=$(bash $(dirname $0)/realpath.sh out/docs)
 
 pushd src/docs/intro
 #Twice to update refs
